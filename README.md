@@ -10,9 +10,12 @@ This repository provides pre-built, production-ready debug APKs and test resourc
 
 | Artifact | Version | Release Date | Architecture | Key Features / Changelog |
 | :--- | :--- | :--- | :--- | :--- |
-| [**`app-debug-refined-v4.23.apk`**](file:///home/icps1101/Desktop/Omega-REA/shared_resources/app-debug-refined-v4.23.apk) | **v4.23** | **2026-11-30** | `arm64-v8a` (AArch64) | **Refined Doom Monorepo (`com.marvel.doom`)**: Med Kit (MedicineBox) Low/High keyword discrimination without Level dependencies; complete removal of Lucky Egg code and configs; Blueprint signature discrimination (`BP_Map_Pickup_C` vs `BP_MapA_*` map containers); 4-tier Supply Crates (Low, Medium, High, Yellow) aligned grid; 3-tier Equipment Box (Low, Medium, High); Metro Level (Lv1..Lv5) & Tier (High/Med/Low) intersection filters; 100% offline execution. |
-| [**`app-debug-unified-v3.18.apk`**](file:///home/icps1101/Desktop/Omega-REA/shared_resources/app-debug-unified-v3.18.apk) | **v3.18** | **2026-11-30** | `arm64-v8a` (AArch64) | **Unified Omega Monorepo (`com.ghost.omega`)**: Med Kit Low/High keyword discrimination; complete removal of Lucky Egg code and configs; Blueprint signature discrimination (`BP_Map_Pickup_C`); 4-tier Supply Crates; 3-tier Equipment Box; unified internal storage logging (2-second interval, mode switches, precise distance); 100% offline execution. |
-| [**`app-debug-v3.2.apk`**](file:///home/icps1101/Desktop/Omega-REA/shared_resources/app-debug-v3.2.apk) | **v3.2** | **2026-11-30** | `arm64-v8a` (AArch64) | **Omega Standalone Framework (`com.ghost.omega`)**: Med Kit Low/High discrimination; complete removal of Lucky Egg code/configs; Blueprint signature discrimination; 4-tier Supply Crates; 3-tier Equipment Box; full Metro feature alignment. |
+| [**`app-debug-refined-v4.24.apk`**](file:///home/icps1101/Desktop/Omega-REA/shared_resources/app-debug-refined-v4.24.apk) | **v4.24** | **2026-12-01** | `arm64-v8a` (AArch64) | **Refined Doom Monorepo (`com.marvel.doom`)**: Separated Yellow Crate from Supply Crate with independent **Low, Medium, High** tier controls (sanitizing `yellow` and `HighLevel` prefixes and supporting both tier keywords and `Lv1`/`Lv2`/`Lv3` fallback); moved **Silver Treasure Seal** and **Golden Treasure Seal** from Seal City Items into **Treasure Boxes/Crates**. |
+| [**`app-debug-unified-v3.19.apk`**](file:///home/icps1101/Desktop/Omega-REA/shared_resources/app-debug-unified-v3.19.apk) | **v3.19** | **2026-12-01** | `arm64-v8a` (AArch64) | **Unified Omega Monorepo (`com.ghost.omega`)**: Separated Yellow Crate (Low, Medium, High) from Supply Crate (Low, Medium, High); moved Silver & Golden Treasure Seals into Treasure Boxes/Crates; 100% offline execution. |
+| [**`app-debug-v3.3.apk`**](file:///home/icps1101/Desktop/Omega-REA/shared_resources/app-debug-v3.3.apk) | **v3.3** | **2026-12-01** | `arm64-v8a` (AArch64) | **Omega Standalone Framework (`com.ghost.omega`)**: Separated Yellow Crate (Low, Medium, High) from Supply Crate (Low, Medium, High); moved Silver & Golden Treasure Seals into Treasure Boxes/Crates. |
+| [**`app-debug-refined-v4.23.apk`**](file:///home/icps1101/Desktop/Omega-REA/shared_resources/app-debug-refined-v4.23.apk) | **v4.23** | 2026-11-30 | `arm64-v8a` (AArch64) | Med Kit (MedicineBox) Low/High keyword discrimination without Level dependencies; complete removal of Lucky Egg code and configs; Blueprint signature discrimination (`BP_Map_Pickup_C`). |
+| [**`app-debug-unified-v3.18.apk`**](file:///home/icps1101/Desktop/Omega-REA/shared_resources/app-debug-unified-v3.18.apk) | **v3.18** | 2026-11-30 | `arm64-v8a` (AArch64) | Med Kit Low/High keyword discrimination; complete removal of Lucky Egg; Blueprint signature discrimination; unified internal storage logging. |
+| [**`app-debug-v3.2.apk`**](file:///home/icps1101/Desktop/Omega-REA/shared_resources/app-debug-v3.2.apk) | **v3.2** | 2026-11-30 | `arm64-v8a` (AArch64) | Med Kit Low/High discrimination; complete removal of Lucky Egg; Blueprint signature discrimination. |
 
 > [!NOTE]
 > **Repository Hygiene & Asset Pruning**: Outdated intermediate test APKs (legacy v1.x–v3.1 and v4.10–v4.22 builds) have been removed from the repository to optimize storage and maintain clean distribution. Testers should evaluate using the active release builds listed above.
@@ -117,14 +120,14 @@ cd shared_resources
 Choose the desired package variant to install:
 
 ```bash
-# Refined Doom Monorepo (v4.23 - Recommended)
-adb install -r app-debug-refined-v4.23.apk
+# Refined Doom Monorepo (v4.24 - Recommended)
+adb install -r app-debug-refined-v4.24.apk
 
-# Unified Omega Monorepo (v3.18)
-adb install -r app-debug-unified-v3.18.apk
+# Unified Omega Monorepo (v3.19)
+adb install -r app-debug-unified-v3.19.apk
 
-# Standalone Omega Project (v3.2)
-adb install -r app-debug-v3.2.apk
+# Standalone Omega Project (v3.3)
+adb install -r app-debug-v3.3.apk
 ```
 
 ---
@@ -153,8 +156,8 @@ Follow these steps to conduct thorough end-to-end testing:
    - **Weapon View:** Weapon pickups, ammo, and attachments.
    - **Vehicle View:** Vehicle rendering (Buggy, UAZ, Dacia, Mirado, etc.).
    - **Metro View:**
-     - **Treasure Boxes / Crates:** Med Kit (Low/High), Supply Crate (Low/Medium/High/Yellow), Equipment Box (Low/Medium/High), Safe (Decrypt), Desk Drawer, Locker, Storage Cabinet, Outdoor Dumpster, Sedan Trunk Lid, Luggage Bag, Suitcase, Wall Cabinet, Cardboard Box, Radiator Box, Blue Worker Outfit.
-     - **Seal City Map Items:** Blueprint, Solid Gold Egg, Lens, Golden/Silver Treasure Seals, Adrenaline Syringe, Processor (GPU), Detector, Tablet PC, Military Battery/Circuit Board, Top Secret Information.
+     - **Treasure Boxes / Crates:** Med Kit (Low/High), Supply Crate (Low/Medium/High), Yellow Crate (Low/Medium/High), Equipment Box (Low/Medium/High), Silver & Golden Treasure Seals, Safe (Decrypt), Desk Drawer, Locker, Storage Cabinet, Dumpster, Sedan Trunk Lid, Luggage Bag, Suitcase, Wall Cabinet, Cardboard Box, Radiator Box, Blue Worker Outfit, Egg Box.
+     - **Seal City Map Items:** Blueprint, Solid Gold Egg, Lens, Adrenaline Syringe, Processor (GPU), Detector, Tablet PC, Military Battery/Circuit Board, Top Secret Information.
      - **Level & Tier Filters:** Combined intersection filtering (e.g. Lv3 + Lv4 + Lv5 with High tier).
 
 ---
