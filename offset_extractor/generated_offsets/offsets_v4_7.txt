@@ -1,15 +1,83 @@
 ================================================================================
- sock64b REVERSE ENGINEERING ANALYSIS: EXTRACTED OFFSETS REPORT
+ OMEGA / DOOM DAEMON REA: DUAL-ARCHITECTURE EXTRACTED OFFSETS REPORT
 ================================================================================
-Source Binary / Archive : xalldatq-v4_7.zip
-Analysis Timestamp       : 2026-11-20 19:56:52
-Binary Size              : 539,488 bytes
-SHA-256 Hash             : c95b31ce4a68e658c6550122fb8b6b2cbbbfd126e04bb38e5e344575c10a95e7
-Table Architecture       : Modern v4.7+ (0x08 FNameID shift detected)
-Data Table File Offset   : 0x82FD0
+Source Binary / Archive  : xalldatq-v4_7.zip
+Analysis Timestamp       : 2026-12-07 23:44:50
+Architectures Extracted  : 32-bit + 64-bit
 ================================================================================
 
-1. REGIONAL GAME BASE ADDRESSES (vMatrix & GNames)
+================================================================================
+ 32-BIT ARCHITECTURE REPORT (32-bit ARMv7a (ELF32)) — Binary: sock
+================================================================================
+Binary Size              : 349,712 bytes
+SHA-256 Hash             : fe34e84f154618cebcf4874958c6094f6b33184fef690b2ffaa7f00defa6b5a6
+Table Layout             : Standard direct layout (no 0x08 FNameID shift)
+Data Table File Offset   : 0x54E24
+
+1. [32-BIT] REGIONAL GAME BASE ADDRESSES (vMatrix & GNames)
+--------------------------------------------------------------------------------
+Region / Game Package            | Edition Tag     | vMatrix Offset   | GNames Offset
+--------------------------------------------------------------------------------
+com.tencent.ig (Global)          | GAME_GLOBAL     | 0x0B25B920       | 0x0AE620B4
+com.pubg.imobile (BGMI)          | GAME_BGMI       | 0x0AA4B720       | 0x0A651F34
+com.vng.pubgmobile (Vietnam)     | GAME_VIETNAM    | 0x0B25B920       | 0x0AE620B4
+com.pubg.krmobile (Korea)        | GAME_KOREA      | 0x0B230920       | 0x0AE370B4
+com.rekoo.pubgm (Taiwan)         | GAME_TAIWAN     | 0x0B25B920       | 0x0AE620B4
+--------------------------------------------------------------------------------
+
+2. [32-BIT] CHARACTER STATE & ACTOR OFFSETS (ASTExtraCharacter / AActor)
+--------------------------------------------------------------------------------
+Field / Attribute                    | Hex Offset       | Decimal Value
+--------------------------------------------------------------------------------
+AActor_Role                          | 0x000160         | 352
+AActor_RootComponent                 | 0x0001B0         | 432
+USceneComponent_ComponentToWorld     | 0x0001A0         | 416
+USceneComponent_RelativeLocation     | 0x0001B0         | 432
+ACharacter_Mesh                      | 0x0003F0         | 1008
+USkeletalMeshComponent_BoneArray     | 0x000870         | 2160
+APlayerCameraManager_CameraCache     | 0x00031C         | 796
+ASTExtraCharacter_PlayerName         | 0x000720         | 1824
+ASTExtraCharacter_TeamID             | 0x000754         | 1876
+ASTExtraCharacter_bIsAI              | 0x0007F9         | 2041
+ASTExtraCharacter_Health             | 0x000AF4         | 2804
+ASTExtraCharacter_HealthMax          | 0x000AF8         | 2808
+ASTExtraCharacter_bDead              | 0x000B0C         | 2828
+ASTExtraCharacter_CurrentWeapon      | 0x0012A8         | 4776
+--------------------------------------------------------------------------------
+
+3. [32-BIT] WEAPON & EQUIPMENT OFFSETS (ASTExtraWeapon)
+--------------------------------------------------------------------------------
+Field / Attribute                    | Hex Offset       | Decimal Value
+--------------------------------------------------------------------------------
+ASTExtraWeapon_WeaponEntity          | 0x000FCC         | 4044
+ASTExtraWeapon_WeaponID              | 0x0000FC         | 252
+ASTExtraWeapon_CurBulletNum          | 0x00016C         | 364
+ASTExtraWeapon_WeaponManager         | 0x0001A4         | 420
+--------------------------------------------------------------------------------
+
+4. [32-BIT] SKELETAL BONE OFFSETS
+--------------------------------------------------------------------------------
+Bone Node                            | Hex Offset       | Decimal Value
+--------------------------------------------------------------------------------
+Bone_Head                            | 0x0009E4         | 2532
+Bone_Neck                            | 0x0009EC         | 2540
+Bone_Chest                           | 0x0009E8         | 2536
+Bone_Pelvis                          | 0x000A38         | 2616
+Bone_L_Shoulder                      | 0x000AF8         | 2808
+Bone_R_Shoulder                      | 0x000B00         | 2816
+Bone_L_Elbow                         | 0x000AFC         | 2812
+Bone_R_Elbow                         | 0x000960         | 2400
+--------------------------------------------------------------------------------
+
+================================================================================
+ 64-BIT ARCHITECTURE REPORT (64-bit AArch64 (ELF64)) — Binary: sock64b
+================================================================================
+Binary Size              : 539,488 bytes
+SHA-256 Hash             : c95b31ce4a68e658c6550122fb8b6b2cbbbfd126e04bb38e5e344575c10a95e7
+Table Layout             : Modern v4.7+ (0x08 FNameID shift detected)
+Data Table File Offset   : 0x82FD0
+
+1. [64-BIT] REGIONAL GAME BASE ADDRESSES (vMatrix & GNames)
 --------------------------------------------------------------------------------
 Region / Game Package            | Edition Tag     | vMatrix Offset   | GNames Offset
 --------------------------------------------------------------------------------
@@ -20,23 +88,27 @@ com.pubg.krmobile (Korea)        | GAME_KOREA      | 0x0FC16A70       | 0x0F695C
 com.rekoo.pubgm (Taiwan)         | GAME_TAIWAN     | 0x0FC4AA70       | 0x0F6C9C20
 --------------------------------------------------------------------------------
 
-2. CHARACTER STATE & ACTOR OFFSETS (ASTExtraCharacter)
+2. [64-BIT] CHARACTER STATE & ACTOR OFFSETS (ASTExtraCharacter / AActor)
 --------------------------------------------------------------------------------
 Field / Attribute                    | Hex Offset       | Decimal Value
 --------------------------------------------------------------------------------
+AActor_Role                          | 0x0001A8         | 424
+AActor_RootComponent                 | 0x000208         | 520
+USceneComponent_ComponentToWorld     | 0x000210         | 528
+USceneComponent_RelativeLocation     | 0x000220         | 544
+ACharacter_Mesh                      | 0x000510         | 1296
+USkeletalMeshComponent_BoneArray     | 0x000A30         | 2608
+APlayerCameraManager_CameraCache     | 0x00039C         | 924
+ASTExtraCharacter_PlayerName         | 0x000960         | 2400
 ASTExtraCharacter_TeamID             | 0x0009A8         | 2472
 ASTExtraCharacter_bIsAI              | 0x000A69         | 2665
 ASTExtraCharacter_Health             | 0x000E70         | 3696
 ASTExtraCharacter_HealthMax          | 0x000E74         | 3700
 ASTExtraCharacter_bDead              | 0x000E8C         | 3724
 ASTExtraCharacter_CurrentWeapon      | 0x0018B0         | 6320
-ASTExtraCharacter_PlayerName         | 0x000960         | 2400
-ASTExtraCharacter_CameraCache        | 0x00039C         | 924
-ASTExtraCharacter_BoneArray          | 0x000510         | 1296
-ASTExtraCharacter_ComponentToWorld   | 0x0004E8         | 1256
 --------------------------------------------------------------------------------
 
-3. WEAPON & EQUIPMENT OFFSETS (ASTExtraWeapon)
+3. [64-BIT] WEAPON & EQUIPMENT OFFSETS (ASTExtraWeapon)
 --------------------------------------------------------------------------------
 Field / Attribute                    | Hex Offset       | Decimal Value
 --------------------------------------------------------------------------------
@@ -46,54 +118,117 @@ ASTExtraWeapon_CurBulletNum          | 0x0001E0         | 480
 ASTExtraWeapon_WeaponManager         | 0x0001F0         | 496
 --------------------------------------------------------------------------------
 
-4. SKELETAL BONE OFFSETS
+4. [64-BIT] SKELETAL BONE OFFSETS
 --------------------------------------------------------------------------------
 Bone Node                            | Hex Offset       | Decimal Value
 --------------------------------------------------------------------------------
-Bone_Head                          | 0x000BF8         | 3064
-Bone_Neck                          | 0x000C00         | 3072
-Bone_Chest                         | 0x000BFC         | 3068
-Bone_Pelvis                        | 0x000C5C         | 3164
-Bone_L_Shoulder                    | 0x000D20         | 3360
-Bone_R_Shoulder                    | 0x000D28         | 3368
-Bone_L_Elbow                       | 0x000D24         | 3364
-Bone_R_Elbow                       | 0x000C08         | 3080
+Bone_Head                            | 0x000BF8         | 3064
+Bone_Neck                            | 0x000C00         | 3072
+Bone_Chest                           | 0x000BFC         | 3068
+Bone_Pelvis                          | 0x000C5C         | 3164
+Bone_L_Shoulder                      | 0x000D20         | 3360
+Bone_R_Shoulder                      | 0x000D28         | 3368
+Bone_L_Elbow                         | 0x000D24         | 3364
+Bone_R_Elbow                         | 0x000C08         | 3080
 --------------------------------------------------------------------------------
 
 ================================================================================
  READY-TO-PASTE C++ SOURCE FOR sock64b-project/include/Offsets.h
 ================================================================================
 
+// ============================================================================
+// SECTION 1: 32-BIT ARMv7a OFFSETS  (Binaries: `sock` & `sockb`)
+// ============================================================================
+#if defined(__arm__) && !defined(__aarch64__)
+
 /**
- * Valid UE4 Base Offsets extracted via REA inspection from xalldatq-v4_7.zip:
- * - Global (com.tencent.ig): vMatrix=0x0FC4AA70, GNames=0x0F6C9C20
- * - BGMI (com.pubg.imobile): vMatrix=0x0F35CE70, GNames=0x0EDDC120
- * - Vietnam (com.vng.pubgmobile): vMatrix=0x0FC4AA70, GNames=0x0F6C9C20
- * - Korea (com.pubg.krmobile): vMatrix=0x0FC16A70, GNames=0x0F695C20
- * - Taiwan (com.rekoo.pubgm): vMatrix=0x0FC4AA70, GNames=0x0F6C9C20
+ * Valid 32-bit UE4 Base Offsets extracted via REA inspection from xalldatq-v4_7.zip/sock:
+ * - Global (com.tencent.ig): vMatrix=0x0B25B920, GNames=0x0AE620B4
+ * - BGMI (com.pubg.imobile): vMatrix=0x0AA4B720, GNames=0x0A651F34
+ * - Korea (com.pubg.krmobile): vMatrix=0x0B230920, GNames=0x0AE370B4
+ * - Vietnam (com.vng.pubgmobile): vMatrix=0x0B25B920, GNames=0x0AE620B4
+ * - Taiwan (com.rekoo.pubgm): vMatrix=0x0B25B920, GNames=0x0AE620B4
  */
 static const GameOffsets SUPPORTED_GAMES[] = {
-    { "com.tencent.ig", GAME_GLOBAL, 0x0FC4AA70, 0x0F6C9C20, 0x0FC4AA70 },
-    { "com.pubg.imobile", GAME_BGMI, 0x0F35CE70, 0x0EDDC120, 0x0F35CE70 },
-    { "com.vng.pubgmobile", GAME_VIETNAM, 0x0FC4AA70, 0x0F6C9C20, 0x0FC4AA70 },
-    { "com.pubg.krmobile", GAME_KOREA, 0x0FC16A70, 0x0F695C20, 0x0FC16A70 },
-    { "com.rekoo.pubgm", GAME_TAIWAN, 0x0FC4AA70, 0x0F6C9C20, 0x0FC4AA70 },
+    { "com.tencent.ig",      GAME_GLOBAL,   0x0B25B920, 0x0AE620B4, 0x0B25B920 },
+    { "com.pubg.imobile",    GAME_BGMI,     0x0AA4B720, 0x0A651F34, 0x0AA4B720 },
+    { "com.pubg.krmobile",   GAME_KOREA,    0x0B230920, 0x0AE370B4, 0x0B230920 },
+    { "com.vng.pubgmobile",  GAME_VIETNAM,  0x0B25B920, 0x0AE620B4, 0x0B25B920 },
+    { "com.rekoo.pubgm",     GAME_TAIWAN,   0x0B25B920, 0x0AE620B4, 0x0B25B920 },
 };
 
 namespace UE4Offsets {
-    // Player State, Health & Attributes
-    constexpr uintptr_t ASTExtraCharacter_TeamID        = 0x9A8;
-    constexpr uintptr_t ASTExtraCharacter_bIsAI         = 0xA69;
-    constexpr uintptr_t ASTExtraCharacter_Health        = 0xE70;
-    constexpr uintptr_t ASTExtraCharacter_HealthMax     = 0xE74;
-    constexpr uintptr_t ASTExtraCharacter_bDead         = 0xE8C;
-    constexpr uintptr_t ASTExtraCharacter_CurrentWeapon = 0x18B0;
+    // Actor & Component Offsets (32-bit)
+    constexpr uintptr_t AActor_Role                              = 0x160;
+    constexpr uintptr_t AActor_RootComponent                     = 0x1B0;
+    constexpr uintptr_t USceneComponent_ComponentToWorld         = 0x1A0;
+    constexpr uintptr_t USceneComponent_RelativeLocation         = 0x1B0;
+    constexpr uintptr_t ACharacter_Mesh                          = 0x3F0;
+    constexpr uintptr_t USkeletalMeshComponent_BoneArray         = 0x870;
+    constexpr uintptr_t APlayerCameraManager_CameraCache         = 0x31C;
 
-    // Weapon Structs
-    constexpr uintptr_t ASTExtraWeapon_WeaponEntity     = 0x13B8;
-    constexpr uintptr_t ASTExtraWeapon_WeaponID         = 0x134;
-    constexpr uintptr_t ASTExtraWeapon_CurBulletNum     = 0x1E0;
+    // Player State, Health & Attributes (32-bit)
+    constexpr uintptr_t ASTExtraCharacter_PlayerName             = 0x720;
+    constexpr uintptr_t ASTExtraCharacter_TeamID                 = 0x754;
+    constexpr uintptr_t ASTExtraCharacter_bIsAI                  = 0x7F9;
+    constexpr uintptr_t ASTExtraCharacter_Health                 = 0xAF4;
+    constexpr uintptr_t ASTExtraCharacter_HealthMax              = 0xAF8;
+    constexpr uintptr_t ASTExtraCharacter_bDead                  = 0xB0C;
+    constexpr uintptr_t ASTExtraCharacter_CurrentWeapon          = 0x12A8;
+
+    // Weapon Structs (32-bit)
+    constexpr uintptr_t ASTExtraWeapon_WeaponEntity              = 0xFCC;
+    constexpr uintptr_t ASTExtraWeapon_WeaponID                  = 0xFC;
+    constexpr uintptr_t ASTExtraWeapon_CurBulletNum              = 0x16C;
 }
+
+// ============================================================================
+// SECTION 2: 64-BIT AArch64 OFFSETS  (Binaries: `sock64` & `sock64b`)
+// ============================================================================
+#else
+
+/**
+ * Valid 64-bit UE4 Base Offsets extracted via REA inspection from xalldatq-v4_7.zip/sock64b:
+ * - Global (com.tencent.ig): vMatrix=0x0FC4AA70, GNames=0x0F6C9C20
+ * - BGMI (com.pubg.imobile): vMatrix=0x0F35CE70, GNames=0x0EDDC120
+ * - Korea (com.pubg.krmobile): vMatrix=0x0FC16A70, GNames=0x0F695C20
+ * - Vietnam (com.vng.pubgmobile): vMatrix=0x0FC4AA70, GNames=0x0F6C9C20
+ * - Taiwan (com.rekoo.pubgm): vMatrix=0x0FC4AA70, GNames=0x0F6C9C20
+ */
+static const GameOffsets SUPPORTED_GAMES[] = {
+    { "com.tencent.ig",      GAME_GLOBAL,   0x0FC4AA70, 0x0F6C9C20, 0x0FC4AA70 },
+    { "com.pubg.imobile",    GAME_BGMI,     0x0F35CE70, 0x0EDDC120, 0x0F35CE70 },
+    { "com.pubg.krmobile",   GAME_KOREA,    0x0FC16A70, 0x0F695C20, 0x0FC16A70 },
+    { "com.vng.pubgmobile",  GAME_VIETNAM,  0x0FC4AA70, 0x0F6C9C20, 0x0FC4AA70 },
+    { "com.rekoo.pubgm",     GAME_TAIWAN,   0x0FC4AA70, 0x0F6C9C20, 0x0FC4AA70 },
+};
+
+namespace UE4Offsets {
+    // Actor & Component Offsets (64-bit)
+    constexpr uintptr_t AActor_Role                              = 0x1A8;
+    constexpr uintptr_t AActor_RootComponent                     = 0x208;
+    constexpr uintptr_t USceneComponent_ComponentToWorld         = 0x210;
+    constexpr uintptr_t USceneComponent_RelativeLocation         = 0x220;
+    constexpr uintptr_t ACharacter_Mesh                          = 0x510;
+    constexpr uintptr_t USkeletalMeshComponent_BoneArray         = 0xA30;
+    constexpr uintptr_t APlayerCameraManager_CameraCache         = 0x39C;
+
+    // Player State, Health & Attributes (64-bit)
+    constexpr uintptr_t ASTExtraCharacter_PlayerName             = 0x960;
+    constexpr uintptr_t ASTExtraCharacter_TeamID                 = 0x9A8;
+    constexpr uintptr_t ASTExtraCharacter_bIsAI                  = 0xA69;
+    constexpr uintptr_t ASTExtraCharacter_Health                 = 0xE70;
+    constexpr uintptr_t ASTExtraCharacter_HealthMax              = 0xE74;
+    constexpr uintptr_t ASTExtraCharacter_bDead                  = 0xE8C;
+    constexpr uintptr_t ASTExtraCharacter_CurrentWeapon          = 0x18B0;
+
+    // Weapon Structs (64-bit)
+    constexpr uintptr_t ASTExtraWeapon_WeaponEntity              = 0x13B8;
+    constexpr uintptr_t ASTExtraWeapon_WeaponID                  = 0x134;
+    constexpr uintptr_t ASTExtraWeapon_CurBulletNum              = 0x1E0;
+}
+
+#endif // END 32-BIT ARMv7a (#if __arm__) vs 64-BIT AArch64 (#else)
 
 ================================================================================
  END OF REPORT

@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """
-sock64b Dynamic Offset Extraction Utility
-==========================================
-Automatically analyzes versioned AArch64 daemon binaries (sock64b) or password-protected
-payload archives (xalldatq-*.zip) to extract all UE4 base pointers, character state offsets,
-weapon attributes, and skeletal bone tables.
+Dual-Architecture Daemon Dynamic Offset Extraction Utility (32-bit + 64-bit)
+============================================================================
+Automatically analyzes versioned daemon binaries — both 64-bit AArch64
+(sock64b / sock64) and 32-bit ARMv7a (sock / sockb) — or password-protected
+payload archives (xalldatq-*.zip / doomsocks-*.zip) to extract all UE4 base
+pointers, character state offsets, weapon attributes, component offsets, and
+skeletal bone tables.
 
-Outputs ready-to-paste C++ definitions for 'sock64b-project/include/Offsets.h' into
-the 'generated_offsets/' directory.
+Outputs human-readable tables and ready-to-paste dual-architecture C++
+definitions for 'sock64b-project/include/Offsets.h' into 'generated_offsets/'.
 """
 
 import os
@@ -22,234 +24,507 @@ import shutil
 from pathlib import Path
 
 DEFAULT_ZIP_PASS = b"d71e173b5e7w5f424kd3a1d1b302029"
-TABLE_SIGNATURE = b"\xff\xff\xff\xff\xff\xff\xff\xff\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+
+# 64-bit ELF64 `.data` table sentinel: 0xFFFFFFFFFFFFFFFF + 16 zero bytes
+TABLE_SIGNATURE_64 = (
+    b"\xff\xff\xff\xff\xff\xff\xff\xff"
+    b"\x00\x00\x00\x00\x00\x00\x00\x00"
+    b"\x00\x00\x00\x00\x00\x00\x00\x00"
+)
+
+# 32-bit ARMv7a syscall trailer immediately following the `.data` offset table:
+# __NR_process_vm_readv (376 = 0x178), __NR_process_vm_writev (377 = 0x179)
+SYSCALL_TRAILER_32 = struct.pack("<II", 376, 377)
+
+GAME_KEYS = [
+    ("Global", "com.tencent.ig", "GAME_GLOBAL"),
+    ("BGMI", "com.pubg.imobile", "GAME_BGMI"),
+    ("Vietnam", "com.vng.pubgmobile", "GAME_VIETNAM"),
+    ("Korea", "com.pubg.krmobile", "GAME_KOREA"),
+    ("Taiwan", "com.rekoo.pubgm", "GAME_TAIWAN"),
+]
+
+BONE_NAMES = [
+    "Head", "Neck", "Chest", "Pelvis",
+    "L_Shoulder", "R_Shoulder", "L_Elbow", "R_Elbow",
+]
+
 
 def calculate_sha256(data_bytes: bytes) -> str:
     h = hashlib.sha256()
     h.update(data_bytes)
     return h.hexdigest()
 
-def extract_sock64b_from_zip(zip_path: str, password: bytes = DEFAULT_ZIP_PASS) -> bytes:
-    """
-    Extracts sock64b binary into memory from an encrypted zip archive.
-    Supports standard PKZIP encryption, WinZip AES-256 encryption (via 7zz/7z),
-    and unzip tool fallback.
-    """
+
+def detect_elf_bits(data: bytes) -> int:
+    """Returns 32 for ELFCLASS32, 64 for ELFCLASS64, or raises ValueError."""
+    if len(data) < 16 or data[:4] != b"\x7fELF":
+        raise ValueError("Input binary is not a valid ELF file.")
+    ei_class = data[4]
+    if ei_class == 1:
+        return 32
+    if ei_class == 2:
+        return 64
+    raise ValueError(f"Unsupported ELF class: {ei_class}")
+
+
+def _read_zip_member(zip_path: str, member_name: str, password: bytes) -> bytes:
+    """Reads a single member from an encrypted zip (PKZIP or AES-256 via 7zz/7z/unzip)."""
     pwd_bytes = password if isinstance(password, bytes) else password.encode("utf-8")
     pwd_str = password.decode("utf-8") if isinstance(password, bytes) else password
 
-    # Attempt 1: Standard Python zipfile (works for standard PKZIP stream cipher, e.g. v4.7)
+    # Attempt 1: Standard Python zipfile (PKZIP stream cipher, e.g. v4.7)
     try:
         with zipfile.ZipFile(zip_path, "r") as zf:
             zf.setpassword(pwd_bytes)
-            for cand in ["sock64b", "sock64", "sock", "sockb"]:
-                if cand in zf.namelist():
-                    try:
-                        data = zf.read(cand)
-                        if len(data) > 1000:
-                            return data
-                    except Exception:
-                        pass
+            if member_name in zf.namelist():
+                data = zf.read(member_name)
+                if len(data) > 1000 and data[:4] == b"\x7fELF":
+                    return data
     except Exception:
         pass
 
-    # Attempt 2: 7zz / 7z / 7za (works for AES-256 encrypted zip, e.g. v4.6)
+    # Attempt 2: 7zz / 7z / 7za (WinZip AES-256, e.g. v4.6)
     for cmd in ["7zz", "7z", "7za"]:
         if shutil.which(cmd):
-            for cand in ["sock64b", "sock64"]:
-                try:
-                    out = subprocess.check_output(
-                        [cmd, "e", "-so", f"-p{pwd_str}", zip_path, cand],
-                        stderr=subprocess.DEVNULL
-                    )
-                    if len(out) > 1000 and out[:4] == b"\x7fELF":
-                        return out
-                except Exception:
-                    pass
-
-    # Attempt 3: Info-ZIP unzip utility
-    if shutil.which("unzip"):
-        for cand in ["sock64b", "sock64"]:
             try:
                 out = subprocess.check_output(
-                    ["unzip", "-P", pwd_str, "-p", zip_path, cand],
-                    stderr=subprocess.DEVNULL
+                    [cmd, "e", "-so", f"-p{pwd_str}", zip_path, member_name],
+                    stderr=subprocess.DEVNULL,
                 )
                 if len(out) > 1000 and out[:4] == b"\x7fELF":
                     return out
             except Exception:
                 pass
 
-    raise ValueError(f"Failed to decrypt and extract sock64b from archive: {zip_path}")
+    # Attempt 3: Info-ZIP unzip fallback
+    if shutil.which("unzip"):
+        try:
+            out = subprocess.check_output(
+                ["unzip", "-P", pwd_str, "-p", zip_path, member_name],
+                stderr=subprocess.DEVNULL,
+            )
+            if len(out) > 1000 and out[:4] == b"\x7fELF":
+                return out
+        except Exception:
+            pass
 
-def parse_offsets_table(data: bytes, source_name: str) -> dict:
-    """Parses .data table offsets from sock64b binary content."""
-    pos = data.find(TABLE_SIGNATURE)
+    return None
+
+
+def extract_binaries_from_zip(
+    zip_path: str,
+    password: bytes = DEFAULT_ZIP_PASS,
+    arch_mode: str = "both",
+) -> dict:
+    """
+    Extracts available 64-bit and/or 32-bit daemon ELF binaries from an encrypted zip archive.
+    Returns dict mapping bits (64 / 32) -> (member_name, raw_bytes).
+    """
+    found = {}
+
+    if arch_mode in ("both", "64"):
+        for cand in ["sock64b", "sock64"]:
+            data = _read_zip_member(zip_path, cand, password)
+            if data and len(data) > 16 and data[4] == 2:
+                found[64] = (cand, data)
+                break
+
+    if arch_mode in ("both", "32"):
+        for cand in ["sock", "sockb"]:
+            data = _read_zip_member(zip_path, cand, password)
+            if data and len(data) > 16 and data[4] == 1:
+                found[32] = (cand, data)
+                break
+
+    if not found:
+        raise ValueError(
+            f"Failed to decrypt/extract matching ({arch_mode}) daemon binaries from archive: {zip_path}"
+        )
+
+    return found
+
+
+def _validate_base_pairs_32(data: bytes, offset: int) -> bool:
+    """Validates that `offset` holds 5 plausible 32-bit (vMatrix, GNames) pairs."""
+    if offset < 0 or offset + 40 > len(data):
+        return False
+    for i in range(5):
+        vm, gn = struct.unpack_from("<II", data, offset + i * 8)
+        if not (0x01000000 <= gn < vm <= 0x30000000):
+            return False
+    return True
+
+
+def _locate_table_32(data: bytes, source_name: str) -> int:
+    """
+    Locates the `.data` offset table inside a 32-bit ARMv7a daemon (`sock` / `sockb`).
+    Strategy 1: 0xFFFFFFFF sentinel + 4B word + 0x00000000 followed by 5 valid (vMatrix, GNames) pairs.
+    Strategy 2: ARMv7a syscall trailer (376, 377) walking backward 176 bytes (0xB0) to the base table.
+    """
+    # Strategy 1: Sentinel scan (0xFFFFFFFF, any 4B word, 0x00000000)
+    search_pos = 0
+    while True:
+        pos = data.find(b"\xff\xff\xff\xff", search_pos)
+        if pos == -1:
+            break
+        if pos + 52 <= len(data):
+            zero_word = struct.unpack_from("<I", data, pos + 8)[0]
+            cand_start = pos + 12
+            if zero_word == 0 and _validate_base_pairs_32(data, cand_start):
+                return cand_start
+            # Also check immediately after 0xFFFFFFFF + 0x00000000 + 0x00000000
+            if struct.unpack_from("<I", data, pos + 4)[0] == 0 and zero_word == 0 and _validate_base_pairs_32(data, cand_start):
+                return cand_start
+        search_pos = pos + 4
+
+    # Strategy 2: Walk backward from ARMv7a syscall trailer (376, 377)
+    search_pos = 0
+    while True:
+        pos = data.find(SYSCALL_TRAILER_32, search_pos)
+        if pos == -1:
+            break
+        # Standard distance from base table start (0x54E24) to syscall trailer (0x54ED4) is 0xB0 (44 DWORDs)
+        # Check +/- 4 DWORDs in case an FNameID shift DWORD is inserted in a newer version.
+        for delta_dwords in (44, 45, 43, 46):
+            cand_start = pos - delta_dwords * 4
+            if _validate_base_pairs_32(data, cand_start):
+                return cand_start
+        search_pos = pos + 4
+
+    raise ValueError(
+        f"32-bit .data offset table signature not found in binary: {source_name}"
+    )
+
+
+def _extract_member_dict(entries: list, arch_bits: int) -> tuple:
+    """
+    Maps the parsed table slots (DWORDs for 32-bit, QWORDs for 64-bit) into named
+    UE4 member offsets and skeletal bone offsets.
+    """
+    has_fname_shift = len(entries) > 20 and entries[20] == 0x08
+
+    members = {
+        "Role": entries[0],
+        "WeaponManager": entries[1],
+        "RootComponent": entries[2],
+        "ComponentToWorld": entries[3],
+        "RelativeLocation": entries[4],
+        "WeaponID": entries[5],
+        "Mesh": entries[8],
+        "BoneArray": entries[9],
+        "CameraCache": entries[10],
+        "PlayerName": entries[11],
+        "TeamID": entries[12],
+        "bIsAI": entries[13],
+        "Health": entries[14],
+        "HealthMax": entries[14] + 4,
+        "bDead": entries[15],
+        "CurrentWeapon": entries[17],
+        "ShootWeaponEntity": entries[21] if has_fname_shift else entries[20],
+        "CurBulletNum": entries[23] if has_fname_shift else entries[22],
+    }
+
+    bone_start = 27 if has_fname_shift else 26
+    bones = {}
+    for idx, bname in enumerate(BONE_NAMES):
+        if bone_start + idx < len(entries):
+            bones[bname] = entries[bone_start + idx]
+
+    return has_fname_shift, members, bones
+
+
+def parse_offsets_table_64(data: bytes, source_name: str) -> dict:
+    """Parses 64-bit ELF64 `.data` table offsets from `sock64b` / `sock64`."""
+    pos = data.find(TABLE_SIGNATURE_64)
     if pos == -1:
-        raise ValueError(f"Table signature (0xFF..00) not found in binary: {source_name}")
+        raise ValueError(
+            f"64-bit table signature (0xFFFFFFFFFFFFFFFF + 16x 0x00) not found in binary: {source_name}"
+        )
 
-    table_file_off = pos + len(TABLE_SIGNATURE)
+    table_file_off = pos + len(TABLE_SIGNATURE_64)
 
-    # 1. Parse 5 regional game base address pairs (16 bytes each: vMatrix, GNames)
-    game_keys = [
-        ("Global", "com.tencent.ig", "GAME_GLOBAL"),
-        ("BGMI", "com.pubg.imobile", "GAME_BGMI"),
-        ("Vietnam", "com.vng.pubgmobile", "GAME_VIETNAM"),
-        ("Korea", "com.pubg.krmobile", "GAME_KOREA"),
-        ("Taiwan", "com.rekoo.pubgm", "GAME_TAIWAN")
-    ]
     games = []
     curr = table_file_off
-    for label, pkg, edition in game_keys:
-        vm, gn = struct.unpack("<QQ", data[curr:curr + 16])
+    for label, pkg, edition in GAME_KEYS:
+        vm, gn = struct.unpack_from("<QQ", data, curr)
         games.append({
             "label": label,
             "package": pkg,
             "edition": edition,
             "vMatrix": vm,
-            "GNames": gn
+            "GNames": gn,
         })
         curr += 16
 
-    # 2. Parse member offsets QWORDs (35 elements)
     qwords = []
     raw_table_entries = []
-    for i in range(35):
-        val = struct.unpack("<Q", data[curr:curr + 8])[0]
+    for _ in range(35):
+        if curr + 8 > len(data):
+            break
+        val = struct.unpack_from("<Q", data, curr)[0]
         qwords.append(val)
         raw_table_entries.append((curr, val))
         curr += 8
 
-    # Check for v4.7+ structural shift (constant 0x08 inserted at index 20)
-    has_fname_shift = (len(qwords) > 20 and qwords[20] == 0x08)
+    has_fname_shift, members, bones = _extract_member_dict(qwords, arch_bits=64)
 
-    # Extract member offsets based on detected table layout
-    offsets = {
+    return {
+        "arch_bits": 64,
+        "arch_label": "64-bit AArch64 (ELF64)",
         "games": games,
         "table_offset": table_file_off,
         "has_fname_shift": has_fname_shift,
         "raw_entries": raw_table_entries,
-        "members": {
-            "RootComponent": qwords[0],           # 0x1A8
-            "WeaponManager": qwords[1],           # 0x1F0
-            "ComponentToWorld": qwords[6],        # 0x4E8
-            "BoneArray": qwords[8],               # 0x510
-            "CameraCache": qwords[10],            # 0x39C
-            "PlayerName": qwords[11],             # 0x960
-            "TeamID": qwords[12],                 # 0x998 in v4.6, 0x9A8 in v4.7
-            "bIsAI": qwords[13],                  # 0xA59 in v4.6, 0xA69 in v4.7
-            "Health": qwords[14],                 # 0xE60 in v4.6, 0xE70 in v4.7
-            "HealthMax": qwords[14] + 4,          # Health + 4 (0xE64 in v4.6, 0xE74 in v4.7)
-            "bDead": qwords[15],                  # 0xE7C in v4.6, 0xE8C in v4.7
-            "CurrentWeapon": qwords[17],          # 0x1840 in v4.6, 0x18B0 in v4.7
-            "WeaponID": qwords[5],                # 0x134
-            "ShootWeaponEntity": qwords[21] if has_fname_shift else qwords[20], # 0x1380 vs 0x13B8
-            "CurBulletNum": qwords[23] if has_fname_shift else qwords[22]       # 0x1E0
-        }
+        "members": members,
+        "bones": bones,
     }
 
-    # Extract bone table
-    bone_start = 27 if has_fname_shift else 26
-    bone_names = [
-        "Head", "Neck", "Chest", "Pelvis",
-        "L_Shoulder", "R_Shoulder", "L_Elbow", "R_Elbow"
-    ]
-    bones = {}
-    for idx, bname in enumerate(bone_names):
-        if bone_start + idx < len(qwords):
-            bones[bname] = qwords[bone_start + idx]
-    offsets["bones"] = bones
 
-    return offsets
+def parse_offsets_table_32(data: bytes, source_name: str) -> dict:
+    """Parses 32-bit ELF32 `.data` table offsets from `sock` / `sockb`."""
+    table_file_off = _locate_table_32(data, source_name)
 
-def generate_report_text(offsets: dict, source_name: str, file_size: int, sha256_hash: str) -> str:
-    """Formats extracted offsets into human-readable tables and ready-to-paste C++ code."""
-    now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    games = []
+    curr = table_file_off
+    for label, pkg, edition in GAME_KEYS:
+        vm, gn = struct.unpack_from("<II", data, curr)
+        games.append({
+            "label": label,
+            "package": pkg,
+            "edition": edition,
+            "vMatrix": vm,
+            "GNames": gn,
+        })
+        curr += 8
+
+    dwords = []
+    raw_table_entries = []
+    for _ in range(34):
+        if curr + 4 > len(data):
+            break
+        val = struct.unpack_from("<I", data, curr)[0]
+        dwords.append(val)
+        raw_table_entries.append((curr, val))
+        curr += 4
+
+    has_fname_shift, members, bones = _extract_member_dict(dwords, arch_bits=32)
+
+    return {
+        "arch_bits": 32,
+        "arch_label": "32-bit ARMv7a (ELF32)",
+        "games": games,
+        "table_offset": table_file_off,
+        "has_fname_shift": has_fname_shift,
+        "raw_entries": raw_table_entries,
+        "members": members,
+        "bones": bones,
+    }
+
+
+def parse_offsets_table(data: bytes, source_name: str) -> dict:
+    """Auto-detects ELF32 vs ELF64 and dispatches to the matching `.data` table parser."""
+    bits = detect_elf_bits(data)
+    if bits == 32:
+        return parse_offsets_table_32(data, source_name)
+    return parse_offsets_table_64(data, source_name)
+
+
+def _format_arch_tables(offsets: dict, member_name: str, file_size: int, sha256_hash: str) -> list:
+    """Formats human-readable offset tables for one architecture (32-bit or 64-bit)."""
+    bits = offsets["arch_bits"]
     members = offsets["members"]
     bones = offsets["bones"]
     games = offsets["games"]
-    shift_status = "Modern v4.7+ (0x08 FNameID shift detected)" if offsets["has_fname_shift"] else "Legacy v4.6 layout (Direct ShootWeaponEntity)"
+    shift_status = (
+        "Modern v4.7+ (0x08 FNameID shift detected)"
+        if offsets["has_fname_shift"]
+        else "Standard direct layout (no 0x08 FNameID shift)"
+    )
 
     lines = []
     lines.append("=" * 80)
-    lines.append(" sock64b REVERSE ENGINEERING ANALYSIS: EXTRACTED OFFSETS REPORT")
+    lines.append(f" {bits}-BIT ARCHITECTURE REPORT ({offsets['arch_label']}) — Binary: {member_name}")
     lines.append("=" * 80)
-    lines.append(f"Source Binary / Archive : {source_name}")
-    lines.append(f"Analysis Timestamp       : {now_str}")
     lines.append(f"Binary Size              : {file_size:,} bytes")
     lines.append(f"SHA-256 Hash             : {sha256_hash}")
-    lines.append(f"Table Architecture       : {shift_status}")
+    lines.append(f"Table Layout             : {shift_status}")
     lines.append(f"Data Table File Offset   : 0x{offsets['table_offset']:X}")
-    lines.append("=" * 80)
     lines.append("")
 
-    lines.append("1. REGIONAL GAME BASE ADDRESSES (vMatrix & GNames)")
+    lines.append(f"1. [{bits}-BIT] REGIONAL GAME BASE ADDRESSES (vMatrix & GNames)")
     lines.append("-" * 80)
     lines.append(f"{'Region / Game Package':<32} | {'Edition Tag':<15} | {'vMatrix Offset':<16} | {'GNames Offset'}")
     lines.append("-" * 80)
     for g in games:
-        lines.append(f"{g['package'] + ' (' + g['label'] + ')':<32} | {g['edition']:<15} | 0x{g['vMatrix']:08X}       | 0x{g['GNames']:08X}")
+        lines.append(
+            f"{g['package'] + ' (' + g['label'] + ')':<32} | {g['edition']:<15} | 0x{g['vMatrix']:08X}       | 0x{g['GNames']:08X}"
+        )
     lines.append("-" * 80)
     lines.append("")
 
-    lines.append("2. CHARACTER STATE & ACTOR OFFSETS (ASTExtraCharacter)")
+    lines.append(f"2. [{bits}-BIT] CHARACTER STATE & ACTOR OFFSETS (ASTExtraCharacter / AActor)")
     lines.append("-" * 80)
     lines.append(f"{'Field / Attribute':<36} | {'Hex Offset':<16} | {'Decimal Value'}")
     lines.append("-" * 80)
-    for k in ["TeamID", "bIsAI", "Health", "HealthMax", "bDead", "CurrentWeapon", "PlayerName", "CameraCache", "BoneArray", "ComponentToWorld"]:
-        val = members.get(k, 0)
-        lines.append(f"ASTExtraCharacter_{k:<18} | 0x{val:06X}         | {val}")
+    char_fields = [
+        ("AActor_Role", "Role"),
+        ("AActor_RootComponent", "RootComponent"),
+        ("USceneComponent_ComponentToWorld", "ComponentToWorld"),
+        ("USceneComponent_RelativeLocation", "RelativeLocation"),
+        ("ACharacter_Mesh", "Mesh"),
+        ("USkeletalMeshComponent_BoneArray", "BoneArray"),
+        ("APlayerCameraManager_CameraCache", "CameraCache"),
+        ("ASTExtraCharacter_PlayerName", "PlayerName"),
+        ("ASTExtraCharacter_TeamID", "TeamID"),
+        ("ASTExtraCharacter_bIsAI", "bIsAI"),
+        ("ASTExtraCharacter_Health", "Health"),
+        ("ASTExtraCharacter_HealthMax", "HealthMax"),
+        ("ASTExtraCharacter_bDead", "bDead"),
+        ("ASTExtraCharacter_CurrentWeapon", "CurrentWeapon"),
+    ]
+    for label, key in char_fields:
+        val = members.get(key, 0)
+        lines.append(f"{label:<36} | 0x{val:06X}         | {val}")
     lines.append("-" * 80)
     lines.append("")
 
-    lines.append("3. WEAPON & EQUIPMENT OFFSETS (ASTExtraWeapon)")
+    lines.append(f"3. [{bits}-BIT] WEAPON & EQUIPMENT OFFSETS (ASTExtraWeapon)")
     lines.append("-" * 80)
     lines.append(f"{'Field / Attribute':<36} | {'Hex Offset':<16} | {'Decimal Value'}")
     lines.append("-" * 80)
-    for k in ["WeaponEntity", "WeaponID", "CurBulletNum", "WeaponManager"]:
-        field_key = "ShootWeaponEntity" if k == "WeaponEntity" else k
-        val = members.get(field_key, 0)
-        lines.append(f"ASTExtraWeapon_{k:<21} | 0x{val:06X}         | {val}")
+    for label, key in [
+        ("ASTExtraWeapon_WeaponEntity", "ShootWeaponEntity"),
+        ("ASTExtraWeapon_WeaponID", "WeaponID"),
+        ("ASTExtraWeapon_CurBulletNum", "CurBulletNum"),
+        ("ASTExtraWeapon_WeaponManager", "WeaponManager"),
+    ]:
+        val = members.get(key, 0)
+        lines.append(f"{label:<36} | 0x{val:06X}         | {val}")
     lines.append("-" * 80)
     lines.append("")
 
-    lines.append("4. SKELETAL BONE OFFSETS")
+    lines.append(f"4. [{bits}-BIT] SKELETAL BONE OFFSETS")
     lines.append("-" * 80)
     lines.append(f"{'Bone Node':<36} | {'Hex Offset':<16} | {'Decimal Value'}")
     lines.append("-" * 80)
     for bname, bval in bones.items():
-        lines.append(f"Bone_{bname:<29} | 0x{bval:06X}         | {bval}")
+        lines.append(f"Bone_{bname:<31} | 0x{bval:06X}         | {bval}")
     lines.append("-" * 80)
     lines.append("")
+    return lines
+
+
+def _format_cpp_block(offsets: dict, source_desc: str) -> list:
+    """Formats ready-to-paste C++ definitions for one architecture inside include/Offsets.h."""
+    bits = offsets["arch_bits"]
+    members = offsets["members"]
+    games = offsets["games"]
+
+    # Order editions matching include/Offsets.h: Global, BGMI, Korea, Vietnam, Taiwan
+    order = ["GAME_GLOBAL", "GAME_BGMI", "GAME_KOREA", "GAME_VIETNAM", "GAME_TAIWAN"]
+    by_ed = {g["edition"]: g for g in games}
+    ordered_games = [by_ed[ed] for ed in order if ed in by_ed]
+
+    lines = []
+    lines.append("/**")
+    lines.append(f" * Valid {bits}-bit UE4 Base Offsets extracted via REA inspection from {source_desc}:")
+    for g in ordered_games:
+        lines.append(f" * - {g['label']} ({g['package']}): vMatrix=0x{g['vMatrix']:08X}, GNames=0x{g['GNames']:08X}")
+    lines.append(" */")
+    lines.append("static const GameOffsets SUPPORTED_GAMES[] = {")
+    for g in ordered_games:
+        lines.append(
+            f'    {{ "{g["package"]}",{" " * (20 - len(g["package"]))}{g["edition"]},'
+            f'{" " * (14 - len(g["edition"]))}0x{g["vMatrix"]:08X}, 0x{g["GNames"]:08X}, 0x{g["vMatrix"]:08X} }},'
+        )
+    lines.append("};")
+    lines.append("")
+    lines.append("namespace UE4Offsets {")
+    lines.append(f"    // Actor & Component Offsets ({bits}-bit)")
+    lines.append(f"    constexpr uintptr_t AActor_Role                              = 0x{members['Role']:X};")
+    lines.append(f"    constexpr uintptr_t AActor_RootComponent                     = 0x{members['RootComponent']:X};")
+    lines.append(f"    constexpr uintptr_t USceneComponent_ComponentToWorld         = 0x{members['ComponentToWorld']:X};")
+    lines.append(f"    constexpr uintptr_t USceneComponent_RelativeLocation         = 0x{members['RelativeLocation']:X};")
+    lines.append(f"    constexpr uintptr_t ACharacter_Mesh                          = 0x{members['Mesh']:X};")
+    lines.append(f"    constexpr uintptr_t USkeletalMeshComponent_BoneArray         = 0x{members['BoneArray']:X};")
+    lines.append(f"    constexpr uintptr_t APlayerCameraManager_CameraCache         = 0x{members['CameraCache']:X};")
+    lines.append("")
+    lines.append(f"    // Player State, Health & Attributes ({bits}-bit)")
+    lines.append(f"    constexpr uintptr_t ASTExtraCharacter_PlayerName             = 0x{members['PlayerName']:X};")
+    lines.append(f"    constexpr uintptr_t ASTExtraCharacter_TeamID                 = 0x{members['TeamID']:X};")
+    lines.append(f"    constexpr uintptr_t ASTExtraCharacter_bIsAI                  = 0x{members['bIsAI']:X};")
+    lines.append(f"    constexpr uintptr_t ASTExtraCharacter_Health                 = 0x{members['Health']:X};")
+    lines.append(f"    constexpr uintptr_t ASTExtraCharacter_HealthMax              = 0x{members['HealthMax']:X};")
+    lines.append(f"    constexpr uintptr_t ASTExtraCharacter_bDead                  = 0x{members['bDead']:X};")
+    lines.append(f"    constexpr uintptr_t ASTExtraCharacter_CurrentWeapon          = 0x{members['CurrentWeapon']:X};")
+    lines.append("")
+    lines.append(f"    // Weapon Structs ({bits}-bit)")
+    lines.append(f"    constexpr uintptr_t ASTExtraWeapon_WeaponEntity              = 0x{members['ShootWeaponEntity']:X};")
+    lines.append(f"    constexpr uintptr_t ASTExtraWeapon_WeaponID                  = 0x{members['WeaponID']:X};")
+    lines.append(f"    constexpr uintptr_t ASTExtraWeapon_CurBulletNum              = 0x{members['CurBulletNum']:X};")
+    lines.append("}")
+    return lines
+
+
+def generate_combined_report(arch_results: dict, source_name: str) -> str:
+    """
+    Formats extracted offsets (32-bit, 64-bit, or both) into human-readable tables
+    and ready-to-paste dual-architecture C++ blocks for `include/Offsets.h`.
+    `arch_results`: dict[int -> (member_name, offsets_dict, file_size, sha256_hash)]
+    """
+    now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    arches_present = sorted(arch_results.keys())
+    arch_summary = " + ".join(f"{b}-bit" for b in arches_present)
+
+    lines = []
+    lines.append("=" * 80)
+    lines.append(" OMEGA / DOOM DAEMON REA: DUAL-ARCHITECTURE EXTRACTED OFFSETS REPORT")
+    lines.append("=" * 80)
+    lines.append(f"Source Binary / Archive  : {source_name}")
+    lines.append(f"Analysis Timestamp       : {now_str}")
+    lines.append(f"Architectures Extracted  : {arch_summary}")
+    lines.append("=" * 80)
+    lines.append("")
+
+    # Emit 32-bit report first (matches SECTION 1 in include/Offsets.h), then 64-bit (SECTION 2)
+    for bits in (32, 64):
+        if bits in arch_results:
+            member_name, offsets, file_size, sha256_hash = arch_results[bits]
+            lines.extend(_format_arch_tables(offsets, member_name, file_size, sha256_hash))
 
     lines.append("=" * 80)
     lines.append(" READY-TO-PASTE C++ SOURCE FOR sock64b-project/include/Offsets.h")
     lines.append("=" * 80)
     lines.append("")
-    lines.append("/**")
-    lines.append(f" * Valid UE4 Base Offsets extracted via REA inspection from {source_name}:")
-    for g in games:
-        lines.append(f" * - {g['label']} ({g['package']}): vMatrix=0x{g['vMatrix']:08X}, GNames=0x{g['GNames']:08X}")
-    lines.append(" */")
-    lines.append("static const GameOffsets SUPPORTED_GAMES[] = {")
-    for g in games:
-        lines.append(f'    {{ "{g["package"]}", {g["edition"]}, 0x{g["vMatrix"]:08X}, 0x{g["GNames"]:08X}, 0x{g["vMatrix"]:08X} }},')
-    lines.append("};")
-    lines.append("")
-    lines.append("namespace UE4Offsets {")
-    lines.append("    // Player State, Health & Attributes")
-    lines.append(f"    constexpr uintptr_t ASTExtraCharacter_TeamID        = 0x{members['TeamID']:X};")
-    lines.append(f"    constexpr uintptr_t ASTExtraCharacter_bIsAI         = 0x{members['bIsAI']:X};")
-    lines.append(f"    constexpr uintptr_t ASTExtraCharacter_Health        = 0x{members['Health']:X};")
-    lines.append(f"    constexpr uintptr_t ASTExtraCharacter_HealthMax     = 0x{members['HealthMax']:X};")
-    lines.append(f"    constexpr uintptr_t ASTExtraCharacter_bDead         = 0x{members['bDead']:X};")
-    lines.append(f"    constexpr uintptr_t ASTExtraCharacter_CurrentWeapon = 0x{members['CurrentWeapon']:X};")
-    lines.append("")
-    lines.append("    // Weapon Structs")
-    lines.append(f"    constexpr uintptr_t ASTExtraWeapon_WeaponEntity     = 0x{members['ShootWeaponEntity']:X};")
-    lines.append(f"    constexpr uintptr_t ASTExtraWeapon_WeaponID         = 0x{members['WeaponID']:X};")
-    lines.append(f"    constexpr uintptr_t ASTExtraWeapon_CurBulletNum     = 0x{members['CurBulletNum']:X};")
-    lines.append("}")
+
+    if 32 in arch_results and 64 in arch_results:
+        m32, off32, _, _ = arch_results[32]
+        m64, off64, _, _ = arch_results[64]
+        lines.append("// ============================================================================")
+        lines.append("// SECTION 1: 32-BIT ARMv7a OFFSETS  (Binaries: `sock` & `sockb`)")
+        lines.append("// ============================================================================")
+        lines.append("#if defined(__arm__) && !defined(__aarch64__)")
+        lines.append("")
+        lines.extend(_format_cpp_block(off32, f"{source_name}/{m32}"))
+        lines.append("")
+        lines.append("// ============================================================================")
+        lines.append("// SECTION 2: 64-BIT AArch64 OFFSETS  (Binaries: `sock64` & `sock64b`)")
+        lines.append("// ============================================================================")
+        lines.append("#else")
+        lines.append("")
+        lines.extend(_format_cpp_block(off64, f"{source_name}/{m64}"))
+        lines.append("")
+        lines.append("#endif // END 32-BIT ARMv7a (#if __arm__) vs 64-BIT AArch64 (#else)")
+    elif 32 in arch_results:
+        m32, off32, _, _ = arch_results[32]
+        lines.append("// Paste into SECTION 1 (32-BIT ARMv7a: `#if defined(__arm__) && !defined(__aarch64__)`)")
+        lines.extend(_format_cpp_block(off32, f"{source_name}/{m32}"))
+    elif 64 in arch_results:
+        m64, off64, _, _ = arch_results[64]
+        lines.append("// Paste into SECTION 2 (64-BIT AArch64: `#else`)")
+        lines.extend(_format_cpp_block(off64, f"{source_name}/{m64}"))
+
     lines.append("")
     lines.append("=" * 80)
     lines.append(" END OF REPORT")
@@ -257,42 +532,65 @@ def generate_report_text(offsets: dict, source_name: str, file_size: int, sha256
 
     return "\n".join(lines)
 
-def process_target(target_path: str, output_dir: str, password: bytes = DEFAULT_ZIP_PASS) -> str:
-    """Processes a single target (binary or zip), extracts offsets, writes text output."""
+
+def process_target(
+    target_path: str,
+    output_dir: str,
+    password: bytes = DEFAULT_ZIP_PASS,
+    arch_mode: str = "both",
+) -> str:
+    """Processes a single target (standalone ELF or zip archive), extracts offsets, writes report."""
     path_obj = Path(target_path)
     if not path_obj.exists():
         raise FileNotFoundError(f"Target path not found: {target_path}")
 
-    # Determine binary content and version tag
+    arch_results = {}
+
     if path_obj.suffix.lower() == ".zip":
-        print(f"[*] Decrypting and reading sock64b from archive: {path_obj.name}")
-        data = extract_sock64b_from_zip(str(path_obj), password)
-        version_tag = path_obj.stem.replace("xalldatq-", "").replace("xalldatq", "")
+        print(f"[*] Decrypting and reading daemon binaries ({arch_mode}) from archive: {path_obj.name}")
+        bins = extract_binaries_from_zip(str(path_obj), password, arch_mode=arch_mode)
+        for bits, (member_name, data) in sorted(bins.items()):
+            fsize = len(data)
+            sha = calculate_sha256(data)
+            print(f"    - [{bits}-bit] {member_name:<8}: {fsize:,} bytes | SHA-256: {sha[:16]}...")
+            offsets = parse_offsets_table(data, f"{path_obj.name}/{member_name}")
+            arch_results[bits] = (member_name, offsets, fsize, sha)
+
+        version_tag = (
+            path_obj.stem
+            .replace("xalldatq-", "")
+            .replace("xalldatq", "")
+            .replace("doomsocks-", "")
+            .replace("doomsocks", "")
+        )
         if not version_tag or version_tag.startswith("-"):
             version_tag = "original"
         else:
             version_tag = version_tag.lstrip("-_")
+
+        if arch_mode == "32":
+            out_filename = f"offsets_{version_tag}_32bit.txt"
+        elif arch_mode == "64":
+            out_filename = f"offsets_{version_tag}_64bit.txt"
+        else:
+            out_filename = f"offsets_{version_tag}.txt"
     else:
-        print(f"[*] Reading ELF binary: {path_obj.name}")
+        print(f"[*] Reading standalone ELF binary: {path_obj.name}")
         with open(target_path, "rb") as f:
             data = f.read()
-        version_tag = path_obj.stem
+        bits = detect_elf_bits(data)
+        fsize = len(data)
+        sha = calculate_sha256(data)
+        print(f"    - Detected architecture : {bits}-bit ELF")
+        print(f"    - Binary size           : {fsize:,} bytes")
+        print(f"    - SHA-256 Checksum      : {sha}")
+        offsets = parse_offsets_table(data, path_obj.name)
+        arch_results[bits] = (path_obj.name, offsets, fsize, sha)
+        out_filename = f"offsets_{path_obj.stem}_{bits}bit.txt"
 
-    file_size = len(data)
-    sha256_hash = calculate_sha256(data)
+    report_text = generate_combined_report(arch_results, path_obj.name)
 
-    print(f"    - Extracted binary size : {file_size:,} bytes")
-    print(f"    - SHA-256 Checksum      : {sha256_hash}")
-
-    # Parse offsets
-    offsets = parse_offsets_table(data, path_obj.name)
-
-    # Format report
-    report_text = generate_report_text(offsets, path_obj.name, file_size, sha256_hash)
-
-    # Determine output filename
     os.makedirs(output_dir, exist_ok=True)
-    out_filename = f"offsets_{version_tag}.txt"
     out_file_path = os.path.join(output_dir, out_filename)
 
     with open(out_file_path, "w", encoding="utf-8") as f:
@@ -302,15 +600,22 @@ def process_target(target_path: str, output_dir: str, password: bytes = DEFAULT_
     print("\n" + report_text)
     return out_file_path
 
+
 def main():
     parser = argparse.ArgumentParser(
-        description="sock64b Dynamic Offset Extraction Utility for UE4 & Offsets.h"
+        description="Dual-Architecture (32-bit + 64-bit) Daemon Dynamic Offset Extraction Utility for Offsets.h"
     )
     parser.add_argument(
         "target",
         nargs="?",
         default=None,
-        help="Path to sock64b binary or xalldatq-*.zip archive. If omitted, scans 'original_files/'"
+        help="Path to daemon binary (sock/sockb/sock64/sock64b) or xalldatq-*.zip archive. If omitted, scans 'original_files/'"
+    )
+    parser.add_argument(
+        "--arch",
+        choices=["both", "64", "32"],
+        default="both",
+        help="Architecture(s) to extract from zip archives: 'both' (default), '64', or '32'"
     )
     parser.add_argument(
         "--output-dir",
@@ -320,12 +625,11 @@ def main():
     parser.add_argument(
         "--password",
         default="d71e173b5e7w5f424kd3a1d1b302029",
-        help="Master decryption password for xalldatq zip archives"
+        help="Master decryption password for xalldatq / doomsocks zip archives"
     )
 
     args = parser.parse_args()
 
-    # Determine default paths relative to script location
     script_dir = Path(__file__).resolve().parent
     base_dir = script_dir.parent
     default_original_dir = base_dir / "original_files"
@@ -335,36 +639,36 @@ def main():
     pwd = args.password.encode("utf-8")
 
     if args.target:
-        process_target(args.target, str(output_dir), pwd)
+        process_target(args.target, str(output_dir), pwd, arch_mode=args.arch)
     else:
-        # Auto-discovery mode: scan original_files
         print("=" * 80)
-        print(" sock64b Dynamic Offset Extraction Utility (Batch Auto-Discovery Mode)")
+        print(f" Dual-Arch Daemon Offset Extraction Utility (Batch Mode | arch={args.arch})")
         print(f" Scanning directory: {default_original_dir}")
         print("=" * 80)
 
         targets = []
         if default_original_dir.exists():
             for f in sorted(default_original_dir.iterdir()):
-                if f.suffix.lower() == ".zip" or "sock64b" in f.name.lower():
+                if f.is_file() and (f.suffix.lower() == ".zip" or f.name.lower().startswith("sock")):
                     targets.append(str(f))
 
         if not targets:
-            print(f"[!] No archives or sock64b binaries found in: {default_original_dir}")
+            print(f"[!] No archives or daemon binaries found in: {default_original_dir}")
             print("    Please provide a file directly: python3 extract_offsets.py <file>")
             sys.exit(1)
 
-        print(f"[*] Found {len(targets)} targets to analyze:")
+        print(f"[*] Found {len(targets)} target(s) to analyze:")
         for t in targets:
             print(f"    - {t}")
         print("")
 
         for t in targets:
             print("-" * 80)
-            process_target(t, str(output_dir), pwd)
+            process_target(t, str(output_dir), pwd, arch_mode=args.arch)
             print("-" * 80 + "\n")
 
     print("[SUCCESS] All offset reports generated successfully!")
+
 
 if __name__ == "__main__":
     main()
