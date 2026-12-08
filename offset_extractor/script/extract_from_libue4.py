@@ -30,6 +30,8 @@ EDITION_MAP = {
     "KR": ("Korea", "com.pubg.krmobile", "GAME_KOREA"),
     "VN": ("Vietnam", "com.vng.pubgmobile", "GAME_VIETNAM"),
     "TW": ("Taiwan", "com.rekoo.pubgm", "GAME_TAIWAN"),
+    "FLASH": ("PUBG FLASH", "com.tencent.igfit", "GAME_PUBG_FLASH"),
+    "BGMI_AIR": ("BGMI AIR", "com.krafton.bgmilite", "GAME_BGMI_AIR"),
 }
 
 
@@ -188,7 +190,7 @@ def find_gnames_64(f, text_seg, rodata_seg, file_size: int) -> int:
                                 scale8 = (w_prev1 >> 10) & 0xFFF
                                 return gnames_page + (scale8 * 8)
 
-    for d in [0x0EDDC120, 0x0F6C9C20, 0x0F695C20]:
+    for d in [0x0EDDC120, 0x0F6C9C20, 0x0F695C20, 0x0F6A62D0, 0x0EDB0120]:
         if d + 8 <= file_size:
             f.seek(d)
             val = struct.unpack("<Q", f.read(8))[0]
@@ -240,7 +242,7 @@ def find_gworld_and_vmatrix_64(f, text_seg, data_segs, file_size: int) -> int:
                         return c
                 return c
 
-    for d in [0x0F35CE70, 0x0FC4AA70, 0x0FC16A70]:
+    for d in [0x0F35CE70, 0x0FC4AA70, 0x0FC16A70, 0x0FC26B70, 0x0F330FF0]:
         if d + 8 <= file_size:
             f.seek(d)
             val = struct.unpack("<Q", f.read(8))[0]
@@ -296,8 +298,8 @@ def find_gnames_32(f, text_seg, rodata_seg, data_segs, file_size: int) -> int:
                                         if live_ptr >= 0x10000000 and (live_ptr & 3) == 0:
                                             return cand
 
-    # Live pointer validation on known 32-bit GNames anchors (v4.7 & v4.6)
-    for d in [0x0A651F34, 0x0AE620B4, 0x0AE370B4, 0x09F3C9B4, 0x0A9BFEB4]:
+    # Live pointer validation on known 32-bit GNames anchors (v4.7, v4.6 & Birthday)
+    for d in [0x0A651F34, 0x0AE620B4, 0x0AE370B4, 0x0A643F34, 0x09F3C9B4, 0x0A9BFEB4]:
         foff = _vaddr_to_file_offset(d, all_segs)
         target_off = foff if foff is not None else (d if d + 4 <= file_size else None)
         if target_off is not None and target_off + 4 <= file_size:
@@ -333,8 +335,8 @@ def find_gworld_and_vmatrix_32(f, text_seg, data_segs, file_size: int) -> int:
                         return seg["vaddr"] + slot
             pos = idx + 4
 
-    # Live pointer validation on known 32-bit vMatrix / GWorld anchors (v4.7 & v4.6)
-    for d in [0x0AA4B720, 0x0B25B920, 0x0B230920, 0x0A31C1A0, 0x0ADA7920]:
+    # Live pointer validation on known 32-bit vMatrix / GWorld anchors (v4.7, v4.6 & Birthday)
+    for d in [0x0AA4B720, 0x0B25B920, 0x0B230920, 0x0AA3D7A0, 0x0A31C1A0, 0x0ADA7920]:
         foff = _vaddr_to_file_offset(d, data_segs)
         target_off = foff if foff is not None else (d if d + 4 <= file_size else None)
         if target_off is not None and target_off + 4 <= file_size:
@@ -795,7 +797,7 @@ def main():
     )
     parser.add_argument(
         "--edition",
-        choices=["GL", "BGMI", "KR", "VN", "TW"],
+        choices=["GL", "BGMI", "KR", "VN", "TW", "FLASH", "BGMI_AIR"],
         default="BGMI",
         help="Game edition tag for the generated C++ snippet (default: BGMI)"
     )

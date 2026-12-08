@@ -42,6 +42,8 @@ GAME_KEYS = [
     ("Vietnam", "com.vng.pubgmobile", "GAME_VIETNAM"),
     ("Korea", "com.pubg.krmobile", "GAME_KOREA"),
     ("Taiwan", "com.rekoo.pubgm", "GAME_TAIWAN"),
+    ("PUBG FLASH", "com.tencent.igfit", "GAME_PUBG_FLASH"),
+    ("BGMI AIR", "com.krafton.bgmilite", "GAME_BGMI_AIR"),
 ]
 
 BONE_NAMES = [
@@ -184,9 +186,9 @@ def _locate_table_32(data: bytes, source_name: str) -> int:
         pos = data.find(SYSCALL_TRAILER_32, search_pos)
         if pos == -1:
             break
-        # Standard distance from base table start (0x54E24) to syscall trailer (0x54ED4) is 0xB0 (44 DWORDs)
-        # Check +/- 4 DWORDs in case an FNameID shift DWORD is inserted in a newer version.
-        for delta_dwords in (44, 45, 43, 46):
+        # Standard distance from base table start to syscall trailer:
+        # 5-edition table (v4.6/v4.7): 44 DWORDs; 7-edition table (Birthday): 47-48 DWORDs
+        for delta_dwords in (47, 48, 44, 45, 49, 43, 46, 50):
             cand_start = pos - delta_dwords * 4
             if _validate_base_pairs_32(data, cand_start):
                 return cand_start
@@ -246,8 +248,13 @@ def parse_offsets_table_64(data: bytes, source_name: str) -> dict:
 
     games = []
     curr = table_file_off
-    for label, pkg, edition in GAME_KEYS:
+    # Always read the 5 core regional pairs, then dynamically detect additional pairs (e.g. PUBG FLASH & BGMI AIR in Birthday Edition)
+    for idx, (label, pkg, edition) in enumerate(GAME_KEYS):
+        if curr + 16 > len(data):
+            break
         vm, gn = struct.unpack_from("<QQ", data, curr)
+        if idx >= 5 and not (0x01000000 <= gn < vm <= 0x40000000):
+            break
         games.append({
             "label": label,
             "package": pkg,
@@ -287,8 +294,13 @@ def parse_offsets_table_32(data: bytes, source_name: str) -> dict:
 
     games = []
     curr = table_file_off
-    for label, pkg, edition in GAME_KEYS:
+    # Always read the 5 core regional pairs, then dynamically detect additional pairs (e.g. PUBG FLASH & BGMI AIR in Birthday Edition)
+    for idx, (label, pkg, edition) in enumerate(GAME_KEYS):
+        if curr + 8 > len(data):
+            break
         vm, gn = struct.unpack_from("<II", data, curr)
+        if idx >= 5 and not (0x01000000 <= gn < vm <= 0x40000000):
+            break
         games.append({
             "label": label,
             "package": pkg,
@@ -421,8 +433,11 @@ def _format_cpp_block(offsets: dict, source_desc: str) -> list:
     members = offsets["members"]
     games = offsets["games"]
 
-    # Order editions matching include/Offsets.h: Global, BGMI, Korea, Vietnam, Taiwan
-    order = ["GAME_GLOBAL", "GAME_BGMI", "GAME_KOREA", "GAME_VIETNAM", "GAME_TAIWAN"]
+    # Order editions matching include/Offsets.h: Global, BGMI, Korea, Vietnam, Taiwan, PUBG FLASH, BGMI AIR
+    order = [
+        "GAME_GLOBAL", "GAME_BGMI", "GAME_KOREA", "GAME_VIETNAM",
+        "GAME_TAIWAN", "GAME_PUBG_FLASH", "GAME_BGMI_AIR",
+    ]
     by_ed = {g["edition"]: g for g in games}
     ordered_games = [by_ed[ed] for ed in order if ed in by_ed]
 
@@ -434,9 +449,11 @@ def _format_cpp_block(offsets: dict, source_desc: str) -> list:
     lines.append(" */")
     lines.append("static const GameOffsets SUPPORTED_GAMES[] = {")
     for g in ordered_games:
+        pkg_pad = max(1, 22 - len(g["package"]))
+        ed_pad = max(1, 16 - len(g["edition"]))
         lines.append(
-            f'    {{ "{g["package"]}",{" " * (20 - len(g["package"]))}{g["edition"]},'
-            f'{" " * (14 - len(g["edition"]))}0x{g["vMatrix"]:08X}, 0x{g["GNames"]:08X}, 0x{g["vMatrix"]:08X} }},'
+            f'    {{ "{g["package"]}",{" " * pkg_pad}{g["edition"]},'
+            f'{" " * ed_pad}0x{g["vMatrix"]:08X}, 0x{g["GNames"]:08X}, 0x{g["vMatrix"]:08X} }},'
         )
     lines.append("};")
     lines.append("")

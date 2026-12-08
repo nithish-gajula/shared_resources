@@ -2,7 +2,7 @@
  OMEGA / DOOM DAEMON REA: DUAL-ARCHITECTURE EXTRACTED OFFSETS REPORT
 ================================================================================
 Source Binary / Archive  : xalldatq-v4_6.zip
-Analysis Timestamp       : 2026-12-07 23:44:49
+Analysis Timestamp       : 2026-12-08 12:50:01
 Architectures Extracted  : 32-bit + 64-bit
 ================================================================================
 
@@ -150,11 +150,11 @@ Bone_R_Elbow                         | 0x000C08         | 3080
  * - Taiwan (com.rekoo.pubgm): vMatrix=0x0ADA7920, GNames=0x0A9BFEB4
  */
 static const GameOffsets SUPPORTED_GAMES[] = {
-    { "com.tencent.ig",      GAME_GLOBAL,   0x0ADA7920, 0x0A9BFEB4, 0x0ADA7920 },
-    { "com.pubg.imobile",    GAME_BGMI,     0x0A31C1A0, 0x09F3C9B4, 0x0A31C1A0 },
-    { "com.pubg.krmobile",   GAME_KOREA,    0x0ADA7920, 0x0A9BFEB4, 0x0ADA7920 },
-    { "com.vng.pubgmobile",  GAME_VIETNAM,  0x0ADA7920, 0x0A9BFEB4, 0x0ADA7920 },
-    { "com.rekoo.pubgm",     GAME_TAIWAN,   0x0ADA7920, 0x0A9BFEB4, 0x0ADA7920 },
+    { "com.tencent.ig",        GAME_GLOBAL,     0x0ADA7920, 0x0A9BFEB4, 0x0ADA7920 },
+    { "com.pubg.imobile",      GAME_BGMI,       0x0A31C1A0, 0x09F3C9B4, 0x0A31C1A0 },
+    { "com.pubg.krmobile",     GAME_KOREA,      0x0ADA7920, 0x0A9BFEB4, 0x0ADA7920 },
+    { "com.vng.pubgmobile",    GAME_VIETNAM,    0x0ADA7920, 0x0A9BFEB4, 0x0ADA7920 },
+    { "com.rekoo.pubgm",       GAME_TAIWAN,     0x0ADA7920, 0x0A9BFEB4, 0x0ADA7920 },
 };
 
 namespace UE4Offsets {
@@ -196,11 +196,11 @@ namespace UE4Offsets {
  * - Taiwan (com.rekoo.pubgm): vMatrix=0x0F5FBFF0, GNames=0x0F08F820
  */
 static const GameOffsets SUPPORTED_GAMES[] = {
-    { "com.tencent.ig",      GAME_GLOBAL,   0x0F5FBFF0, 0x0F08F820, 0x0F5FBFF0 },
-    { "com.pubg.imobile",    GAME_BGMI,     0x0EDA0470, 0x0E833D20, 0x0EDA0470 },
-    { "com.pubg.krmobile",   GAME_KOREA,    0x0F5FBFF0, 0x0F08F820, 0x0F5FBFF0 },
-    { "com.vng.pubgmobile",  GAME_VIETNAM,  0x0F5FBFF0, 0x0F08F820, 0x0F5FBFF0 },
-    { "com.rekoo.pubgm",     GAME_TAIWAN,   0x0F5FBFF0, 0x0F08F820, 0x0F5FBFF0 },
+    { "com.tencent.ig",        GAME_GLOBAL,     0x0F5FBFF0, 0x0F08F820, 0x0F5FBFF0 },
+    { "com.pubg.imobile",      GAME_BGMI,       0x0EDA0470, 0x0E833D20, 0x0EDA0470 },
+    { "com.pubg.krmobile",     GAME_KOREA,      0x0F5FBFF0, 0x0F08F820, 0x0F5FBFF0 },
+    { "com.vng.pubgmobile",    GAME_VIETNAM,    0x0F5FBFF0, 0x0F08F820, 0x0F5FBFF0 },
+    { "com.rekoo.pubgm",       GAME_TAIWAN,     0x0F5FBFF0, 0x0F08F820, 0x0F5FBFF0 },
 };
 
 namespace UE4Offsets {

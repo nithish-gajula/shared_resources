@@ -7,7 +7,7 @@ The toolchain provides **two independent, complementary dual-architecture workfl
 
 1. **Workflow A: Daemon Payload Extraction ([`extract_offsets.py`](file:///home/icps1101/Desktop/Omega-REA/shared_resources/offset_extractor/script/extract_offsets.py))**:
    - Inspects **both 32-bit ARMv7a (`sock` / `sockb`, ELF32) and 64-bit AArch64 (`sock64b` / `sock64`, ELF64)** standalone daemon binaries or password-protected payload archives (`xalldatq-*.zip` / `doomsocks-*.zip`).
-   - Automatically detects ELF class (`ELFCLASS32` vs `ELFCLASS64`), parses both `.data` offset tables (5 regional editions: Global, BGMI, Korea, Vietnam, Taiwan), detects structural layout shifts (`0x08` `FNameID` shift), and outputs a **single ready-to-paste dual-architecture C++ block** containing:
+   - Automatically detects ELF class (`ELFCLASS32` vs `ELFCLASS64`), auto-detects **5-edition** (v4.6/v4.7) vs **7-edition** (Birthday Edition: adds `PUBG FLASH` & `BGMI AIR`) `.data` base tables, detects structural layout shifts (`0x08` `FNameID` shift), and outputs a **single ready-to-paste dual-architecture C++ block** containing:
      - **SECTION 1 (32-bit)**: `#if defined(__arm__) && !defined(__aarch64__)`
      - **SECTION 2 (64-bit)**: `#else`
 2. **Workflow B: Direct Game Library Extraction ([`extract_from_libue4.py`](file:///home/icps1101/Desktop/Omega-REA/shared_resources/offset_extractor/script/extract_from_libue4.py))**:
@@ -95,7 +95,7 @@ cd shared_resources/offset_extractor/script
 ```
 
 #### Option 3: Direct Extraction from Reconstructed `libUE4.so` (32-Bit or 64-Bit)
-Architecture (`32-bit ELF32` vs `64-bit ELF64`) is auto-detected automatically. Use `--edition` (`GL`, `BGMI`, `KR`, `VN`, `TW`; default `BGMI`) to label the generated C++ snippet:
+Architecture (`32-bit ELF32` vs `64-bit ELF64`) is auto-detected automatically. Use `--edition` (`GL`, `BGMI`, `KR`, `VN`, `TW`, `FLASH`, `BGMI_AIR`; default `BGMI`) to label the generated C++ snippet:
 ```bash
 cd shared_resources/offset_extractor/script
 
